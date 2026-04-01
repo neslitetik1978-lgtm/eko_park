@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eko-Park Yöneticisi: Strateji Simülasyonu</title>
+    <style>
+        :root {
+            --primary-bg: #0f172a;
+            --panel-bg: rgba(30, 41, 59, 0.85);
+            --text-light: #f8fafc;
+            --accent-green: #10b981;
+            --accent-blue: #3b82f6;
+            --accent-yellow: #f59e0b;
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--primary-bg);
+            color: var(--text-light);
+            user-select: none;
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            cursor: crosshair;
+        }
+
+        /* Yönetim Paneli - Glassmorphism */
+        #hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            pointer-events: none;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .panel {
+            background: var(--panel-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 15px 25px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+            pointer-events: auto;
+        }
+
+        .stats-panel {
+            display: flex;
+            gap: 20px;
+            font-size: 1.2em;
+            font-weight: bold;
+        }
+
+        .stat-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* İnşaat Menüsü (Alt Kısım) */
+        #build-menu {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 15px;
+            pointer-events: auto;
+        }
+
+        .build-btn {
+            background: var(--panel-bg);
+            backdrop-filter: blur(12px);
+            border: 2px solid rgba(255,255,255,0.2);
+            border-radius: 12px;
+            padding: 10px 20px;
+            color: white;
+            font-size: 1em;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .build-btn:hover {
+            border-color: var(--accent-green);
+            transform: translateY(-5px);
+            background: rgba(16, 185, 129, 0.2);
+        }
+
+        .build-btn.selected {
+            border-color: var(--accent-yellow);
+            background: rgba(245, 158, 11, 0.3);
+            box-shadow: 0 0 15px rgba(245, 158, 11, 0.5);
+        }
+
+        .build-btn .cost {
+            font-size: 0.8em;
+            color: #94a3b8;
+            margin-top: 5px;
+        }
+
+        /* Başlangıç Ekranı */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(15, 23, 42, 0.9);
+            backdrop-filter: blur(8px);
+            z-index: 10;
+        }
+
+        .hidden { display: none !important; }
+
+        .overlay h1 {
+            font-size: 3.5em;
+            margin: 0 0 20px 0;
+            text-align: center;
+            background: -webkit-linear-gradient(#f59e0b, #10b981);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2em;
+            font-weight: bold;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(16, 185, 129, 0.4);
+            margin-top: 30px;
+        }
+
+        .btn:hover { transform: translateY(-2px); }
+
+    </style>
+</head>
+<body>
+
+    <div id="hud" class="hidden">
+        <div class="panel stats-panel">
+            <div class="stat-item" style="color: #fbbf24;">🪙 <span id="coin-val">200</span> ParkCoin</div>
+            <div class="stat-item" style="color: #38bdf8;">💧 <span id="water-val">0</span> L Su</div>
+            <div class="stat-item" style="color: #4ade80;">🌱 <span id="score-val">0</span> BiyoPuan</div>
+        </div>
+        <div class="panel">
+            Çocuk Sayısı: <span id="visitor-val">0</span>
+        </div>
+    </div>
+
+    <!-- İnşa Menüsü -->
+    <div id="build-menu" class="hidden">
+        <button class="build-btn" onclick="selectTool('TENG')">
+            <span>⚡ Kinetik Zemin</span>
+            <span class="cost">Maliyet: 50 🪙</span>
+        </button>
+        <button class="build-btn" onclick="selectTool('TREE')">
+            <span>🌳 Bitki/Ağaç</span>
+            <span class="cost">Maliyet: 30 🪙 | 1💧/sn</span>
+        </button>
+        <button class="build-btn" onclick="selectTool('TANK')">
+            <span>🛢️ Su Deposu</span>
+            <span class="cost">Maliyet: 100 🪙</span>
+        </button>
+        <button class="build-btn" onclick="selectTool('VENDING')">
+            <span>🍎 Sağlıklı Otomat</span>
+            <span class="cost">Maliyet: 150 🪙</span>
+        </button>
+        <button class="build-btn" style="background: rgba(239,68,68,0.2);" onclick="selectTool('DEMOLISH')">
+            <span>🔨 Kaldır (Yık)</span>
+            <span class="cost">Bedava</span>
+        </button>
+    </div>
+
+    <div id="start-screen" class="overlay">
+        <h1>Eko-Park Yöneticisi</h1>
+        <p style="text-align: center; font-size: 1.2em; max-width: 600px; line-height: 1.6;">
+            Geleceğin Akıllı Parkını inşa etme görevi sende!<br><br>
+            - Aşağıdaki menüden yapıları seç ve ekrandaki <b>Hücrelere (Grid)</b> yerleştir.<br>
+            - Parka gelen <b>Ziyaretçi Çocuklar</b> Kinetik Zeminlere (Sarı) basarak sana ParkCoin kazandıracak.<br>
+            - Otomatlar, çocukların daha uzun süre parkta kalmasını sağlar.<br>
+            - Ağaç ve Bitkiler dikerek <b>BiyoPuan</b> kazan (ancak Su Deposu kurup yağmurdan su toplaman gerekir!).<br>
+            - Sonsuz döngüde parkını büyüt ve doğayı koru!
+        </p>
+        <button class="btn" onclick="startGame()">İnşaata Başla</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let width, height;
+
+        // UI Elemanları
+        const startScreen = document.getElementById('start-screen');
+        const hud = document.getElementById('hud');
+        const buildMenu = document.getElementById('build-menu');
+        
+        const coinVal = document.getElementById('coin-val');
+        const waterVal = document.getElementById('water-val');
+        const scoreVal = document.getElementById('score-val');
+        const visitorVal = document.getElementById('visitor-val');
+
+        // Parametreler
+        const TILE_SIZE = 60;
+        let cols, rows;
+        let grid = []; // 2D array for map (0: empty, object references)
+        let visitors = [];
+        let particles = [];
+        let raindrops = [];
+
+        // Ekonomi
+        let stats = {
+            coins: 300,
+            water: 100, // Başlangıç 100L su
+            score: 0,
+            visitorCount: 0
+        };
+
+        // Durum Değişkenleri
+        let gameState = 'START';
+        let lastTime = 0;
+        let selectedTool = null; // 'TENG', 'TREE', 'TANK', 'VENDING', 'DEMOLISH'
+        let mouseX = 0, mouseY = 0;
+        let isRaining = false;
+        let rainTimer = 15;
+
+        // Yapı Fiyatları
+        const COSTS = {
+            'TENG': 50,
+            'TREE': 30,
+            'TANK': 100,
+            'VENDING': 150
+        };
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            width = canvas.width;
+            height = canvas.height;
+            
+            // Grid'i başlat
+            cols = Math.floor(width / TILE_SIZE);
+            rows = Math.floor(height / TILE_SIZE);
+            
+            // Mevcut grid'i koruyup yeni alanları sıfırla
+            let newGrid = Array(cols).fill().map(() => Array(rows).fill(null));
+            for(let c=0; c<Math.min(cols, grid.length); c++) {
+                for(let r=0; r<Math.min(rows, grid[c].length); r++) {
+                    newGrid[c][r] = grid[c][r];
+                }
+            }
+            grid = newGrid;
+        }
+
+        // Ziyaretçi Sınıfı (Otomatik gezen çocuklar)
+        class Visitor {
+            constructor() {
+                this.x = Math.random() < 0.5 ? 0 : width;
+                this.y = Math.random() * height;
+                this.targetX = width/2;
+                this.targetY = height/2;
+                this.speed = 40 + Math.random() * 40;
+                this.stamina = 100;
+                this.color = `hsl(${Math.random()*360}, 70%, 70%)`;
+                this.getNewTarget();
+            }
+
+            getNewTarget() {
+                // Rastgele bir grid karesine git
+                this.targetX = Math.floor(Math.random() * cols) * TILE_SIZE + TILE_SIZE/2;
+                this.targetY = Math.floor(Math.random() * rows) * TILE_SIZE + TILE_SIZE/2;
+            }
+
+            update(dt) {
+                let dx = this.targetX - this.x;
+                let dy = this.targetY - this.y;
+                let dist = Math.sqrt(dx*dx + dy*dy);
+
+                if (dist < 5) {
+                    this.getNewTarget();
+                } else {
+                    this.x += (dx/dist) * this.speed * dt;
+                    this.y += (dy/dist) * this.speed * dt;
+                }
+
+                // Stamina azalır, 0 olunca parkı terk et (silinir)
+                this.stamina -= 3 * dt;
+
+                // TENG hücresi üzerinde mi?
+                let c = Math.floor(this.x / TILE_SIZE);
+                let r = Math.floor(this.y / TILE_SIZE);
+                
+                if (c >= 0 && c < cols && r >= 0 && r < rows) {
+                    let tile = grid[c][r];
+                    if (tile && tile.type === 'TENG') {
+                        // Kinetik Enerji -> Coin üret
+                        stats.coins += 2 * dt;
+                        tile.active = true; // Parlama efekti
+                    } else if (tile && tile.type === 'VENDING') {
+                        // Otomata gelirse stamina fullenir (satın alma animasyonu gibi)
+                        if (this.stamina < 50 && stats.coins >= 5) {
+                            this.stamina = 100;
+                            stats.coins -= 5; // Yöneticiden para çıkar çocuk satın alır döngüsü veya çocuk bedava alır
+                            // Oyun mantığında otomat çocuğu parkta tutar.
+                        }
+                    }
+                }
+            }
+
+            draw(ctx) {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 8, 0, Math.PI*2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                ctx.strokeStyle = "rgba(0,0,0,0.5)";
+                ctx.stroke();
+            }
+        }
+
+        function initGame() {
+            resize();
+            stats = { coins: 500, water: 50, score: 0, visitorCount: 0 };
+            visitors = [];
+            grid = Array(cols).fill().map(() => Array(rows).fill(null));
+        }
+
+        function selectTool(type) {
+            selectedTool = type;
+            document.querySelectorAll('.build-btn').forEach(btn => btn.classList.remove('selected'));
+            event.currentTarget.classList.add('selected');
+        }
+
+        function spawnVisitor() {
+            // Cazibe (Score) arttıkça daha çok ziyaretçi gelir
+            let spawnRate = 0.02 + (stats.score * 0.001);
+            if (Math.random() < spawnRate && visitors.length < 50) {
+                visitors.push(new Visitor());
+            }
+        }
+
+        function updateGame(dt) {
+            // Ziyaretçi Döngüsü
+            spawnVisitor();
+            for (let i = visitors.length - 1; i >= 0; i--) {
+                visitors[i].update(dt);
+                if (visitors[i].stamina <= 0) {
+                    visitors.splice(i, 1);
+                }
+            }
+
+            // Yağmur Döngüsü
+            rainTimer -= dt;
+            if (rainTimer <= 0) {
+                isRaining = !isRaining;
+                rainTimer = isRaining ? (10 + Math.random()*15) : (20 + Math.random()*30);
+            }
+
+            if (isRaining && Math.random() < 0.5) {
+                raindrops.push({
+                    x: Math.random() * width,
+                    y: -10,
+                    speed: 300 + Math.random() * 200
+                });
+            }
+
+            // Yağmur Damlaları
+            for (let i = raindrops.length - 1; i >= 0; i--) {
+                raindrops[i].y += raindrops[i].speed * dt;
+                if (raindrops[i].y > height) raindrops.splice(i, 1);
+            }
+
+            // Grid Binalarının Etkisi
+            let waterGain = 0;
+            let waterCost = 0;
+            stats.score = 0; // Her frame baştan hesapla
+
+            for (let c = 0; c < cols; c++) {
+                for (let r = 0; r < rows; r++) {
+                    let tile = grid[c][r];
+                    if (tile) {
+                        if (tile.type === 'TENG') {
+                            tile.active = false; // reset
+                        } else if (tile.type === 'TANK' && isRaining) {
+                            waterGain += 5 * dt; // Tank başına saniyede 5L su
+                        } else if (tile.type === 'TREE') {
+                            waterCost += 1 * dt; // Ağaç başına saniyede 1L su tüketimi
+                            stats.score += 10;   // Ağaç başına 10 BiyoPuan
+                        } else if (tile.type === 'VENDING') {
+                            stats.score += 5; // Otomat 5 puan
+                        }
+                    }
+                }
+            }
+
+            // Su Tüketimi ve Kazanımı
+            stats.water += waterGain;
+            
+            if (stats.water >= waterCost) {
+                stats.water -= waterCost;
+            } else {
+                // Su biterse cezalar (Ağaçlar puan vermez)
+                stats.score = 0;
+            }
+
+            stats.visitorCount = visitors.length;
+
+            // UI Güncelleme (Değerleri tam sayı yap)
+            coinVal.innerText = Math.floor(stats.coins);
+            waterVal.innerText = Math.floor(stats.water);
+            scoreVal.innerText = Math.floor(stats.score);
+            visitorVal.innerText = stats.visitorCount;
+        }
+
+        function drawGame() {
+            // Arka plan (Koyu Çim)
+            ctx.fillStyle = '#064e3b';
+            ctx.fillRect(0, 0, width, height);
+
+            // Grid Çizgileri
+            ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+            ctx.lineWidth = 1;
+            for (let c = 0; c <= cols; c++) {
+                ctx.beginPath(); ctx.moveTo(c*TILE_SIZE, 0); ctx.lineTo(c*TILE_SIZE, height); ctx.stroke();
+            }
+            for (let r = 0; r <= rows; r++) {
+                ctx.beginPath(); ctx.moveTo(0, r*TILE_SIZE); ctx.lineTo(width, r*TILE_SIZE); ctx.stroke();
+            }
+
+            // Yapıları Çiz
+            for (let c = 0; c < cols; c++) {
+                for (let r = 0; r < rows; r++) {
+                    let tile = grid[c][r];
+                    if (!tile) continue;
+
+                    let px = c * TILE_SIZE;
+                    let py = r * TILE_SIZE;
+
+                    if (tile.type === 'TENG') {
+                        ctx.fillStyle = tile.active ? 'rgba(251, 191, 36, 0.8)' : 'rgba(251, 191, 36, 0.3)';
+                        ctx.fillRect(px+2, py+2, TILE_SIZE-4, TILE_SIZE-4);
+                        ctx.fillStyle = "rgba(0,0,0,0.5)";
+                        ctx.font = "14px Arial";
+                        ctx.fillText("⚡", px+TILE_SIZE/2 - 7, py+TILE_SIZE/2 + 5);
+                    } else if (tile.type === 'TREE') {
+                        ctx.fillStyle = '#8b5a2b'; // Gövde
+                        ctx.fillRect(px+TILE_SIZE/2-4, py+TILE_SIZE/2, 8, TILE_SIZE/2 - 2);
+                        ctx.fillStyle = (stats.water > 0) ? '#4ade80' : '#b45309'; // Su yoksa kurur
+                        ctx.beginPath();
+                        ctx.arc(px+TILE_SIZE/2, py+TILE_SIZE/2-5, 18, 0, Math.PI*2);
+                        ctx.fill();
+                    } else if (tile.type === 'TANK') {
+                        ctx.fillStyle = '#38bdf8'; // Su
+                        ctx.fillRect(px+5, py+10, TILE_SIZE-10, TILE_SIZE-15);
+                        ctx.strokeStyle = '#94a3b8'; // Kasa
+                        ctx.lineWidth = 4;
+                        ctx.strokeRect(px+5, py+10, TILE_SIZE-10, TILE_SIZE-15);
+                    } else if (tile.type === 'VENDING') {
+                        ctx.fillStyle = '#ef4444'; // Otomat kırmızı
+                        ctx.fillRect(px+10, py+5, TILE_SIZE-20, TILE_SIZE-10);
+                        ctx.fillStyle = '#10b981'; // Elma
+                        ctx.beginPath(); ctx.arc(px+TILE_SIZE/2, py+TILE_SIZE/2, 5, 0, Math.PI*2); ctx.fill();
+                    }
+                }
+            }
+
+            // Fare (Hover) Efekti
+            if (selectedTool) {
+                let hc = Math.floor(mouseX / TILE_SIZE);
+                let hr = Math.floor(mouseY / TILE_SIZE);
+                if (hc >= 0 && hc < cols && hr >= 0 && hr < rows) {
+                    ctx.fillStyle = selectedTool === 'DEMOLISH' ? 'rgba(239,68,68,0.3)' : 'rgba(255,255,255,0.2)';
+                    ctx.fillRect(hc*TILE_SIZE, hr*TILE_SIZE, TILE_SIZE, TILE_SIZE);
+                    
+                    // Fiyat önizleme vs.
+                    if (selectedTool !== 'DEMOLISH') {
+                        ctx.fillStyle = (stats.coins >= COSTS[selectedTool]) ? 'white' : 'red';
+                        ctx.font = "12px Arial";
+                        ctx.fillText("-" + COSTS[selectedTool] + "🪙", mouseX + 15, mouseY + 15);
+                    }
+                }
+            }
+
+            // Ziyaretçiler
+            for (let v of visitors) v.draw(ctx);
+
+            // Yağmur Damlaları
+            ctx.strokeStyle = 'rgba(147, 197, 253, 0.6)';
+            ctx.lineWidth = 1;
+            for (let d of raindrops) {
+                ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - 2, d.y + 15); ctx.stroke();
+            }
+            if(isRaining) {
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.3)';
+                ctx.fillRect(0,0,width,height);
+            }
+        }
+
+        function gameLoop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            let dt = (timestamp - lastTime) / 1000;
+            lastTime = timestamp;
+
+            if (gameState === 'PLAYING') {
+                updateGame(dt);
+                drawGame();
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function startGame() {
+            initGame();
+            gameState = 'PLAYING';
+            startScreen.classList.add('hidden');
+            hud.classList.remove('hidden');
+            buildMenu.classList.remove('hidden');
+            lastTime = 0;
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Mouse Etkileşimleri
+        canvas.addEventListener('mousemove', e => {
+            mouseX = e.clientX;
+            mouseY = e.clientY;
+        });
+
+        canvas.addEventListener('mousedown', e => {
+            if (gameState !== 'PLAYING' || !selectedTool) return;
+            // Tıklayınca inşaat / yıkım yap
+            let c = Math.floor(e.clientX / TILE_SIZE);
+            let r = Math.floor(e.clientY / TILE_SIZE);
+
+            if (c >= 0 && c < cols && r >= 0 && r < rows) {
+               
+                // UI panel click önlemek için:
+                // Basitçe height sınırını kontrol edebiliriz (inşa butonlarına denk gelmesin diye)
+                if (e.clientY > height - 80) return;
+
+                if (selectedTool === 'DEMOLISH') {
+                    if (grid[c][r]) grid[c][r] = null;
+                } else {
+                    let cost = COSTS[selectedTool];
+                    if (stats.coins >= cost && grid[c][r] === null) {
+                        stats.coins -= cost;
+                        grid[c][r] = { type: selectedTool, active: false };
+                    }
+                } // Tıklayıp basılı tutarak sürüklemeye şu an girmedik, basit tek click.
+            }
+        });
+
+        canvas.addEventListener('contextmenu', e => {
+            e.preventDefault();
+            selectedTool = null; // Sağ tık ile seçimi iptal et
+            document.querySelectorAll('.build-btn').forEach(btn => btn.classList.remove('selected'));
+        });
+
+        window.addEventListener('resize', resize);
+        
+        // İlk ekran
+        resize();
+        
+    </script>
+</body>
+</html>
